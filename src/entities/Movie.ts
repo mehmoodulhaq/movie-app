@@ -1,0 +1,63 @@
+// // import 'reflect-metadata';
+// import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn } from 'typeorm';
+// import { User } from './User';
+
+// @Entity('movies')
+// export class Movie {
+//   @PrimaryGeneratedColumn('uuid')
+//   id!: string;
+
+//   @Column({ nullable: false })
+//   title!: string;
+
+//   @Column()
+//   publishingYear!: number;
+
+//   @Column()
+//   poster!: string;
+
+//   @ManyToOne(() => User, (user: User) => user.movies, { onDelete: 'CASCADE' })
+//   @JoinColumn({ name: 'userId' })
+//   user!: User;
+
+//   @Column()
+//   userId!: string;
+
+//   @CreateDateColumn()
+//   createdAt!: Date;
+
+//   @UpdateDateColumn()
+//   updatedAt!: Date;
+// }
+
+
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn } from 'typeorm';
+import type { User } from './User';
+
+@Entity('movies')
+export class Movie {
+  @PrimaryGeneratedColumn('uuid')
+  id!: string;
+
+  @Column({ nullable: false })
+  title!: string;
+
+  @Column({ nullable: false })
+  publishingYear!: number;
+
+  @Column({ nullable: false })
+  poster!: string;
+
+  @ManyToOne('User', (user: User) => user.movies, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'userId' })
+  user!: User;
+
+  @Column({ type: 'uuid' })
+  userId!: string;
+
+  @CreateDateColumn()
+  createdAt!: Date;
+
+  @UpdateDateColumn()
+  updatedAt!: Date;
+}

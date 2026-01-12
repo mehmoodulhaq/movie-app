@@ -1,0 +1,44 @@
+{
+  "name": "movie-app",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "db:migrate:run": "npx ts-node -r dotenv/config --project tsconfig.tsnode.json ./node_modules/typeorm/cli.js migration:run -d src/lib/db.ts",
+    "db:migrate:generate": "npx ts-node -r dotenv/config --project tsconfig.tsnode.json ./node_modules/typeorm/cli.js migration:generate -n",
+    "db:seed": "npx ts-node -r dotenv/config --project tsconfig.tsnode.json src/seeds/seed.ts",
+    "db:setup": "npm run db:migrate:run && npm run db:seed"
+  },
+  "dependencies": {
+    "@reduxjs/toolkit": "^2.11.2",
+    "bcryptjs": "^3.0.3",
+    "cloudinary": "^2.8.0",
+    "dotenv": "^17.2.3",
+    "jsonwebtoken": "^9.0.3",
+    "lucide-react": "^0.562.0",
+    "next": "16.1.1",
+    "pg": "^8.16.3",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "react-redux": "^9.2.0",
+    "sonner": "^2.0.7",
+    "typeorm": "^0.3.28"
+  },
+  "devDependencies": {
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "autoprefixer": "^10.4.23",
+    "eslint": "^9",
+    "eslint-config-next": "16.1.1",
+    "postcss": "^8.5.6",
+    "tailwindcss": "^3.4.19",
+    "ts-node": "^10.9.2",
+    "tsconfig-paths": "^4.2.0",
+    "typescript": "^5"
+  }
+}

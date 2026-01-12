@@ -1,0 +1,20 @@
+import MovieList from '@/components/MovieList';
+import StoreInitializer from '@/components/StoreInitializer';
+import EmptyMovie from '@/components/EmptyMovie';
+import { fetchMoviesAction } from '@/lib/movies/actions';
+
+export default async function MoviePage() {
+  const { movies } = await fetchMoviesAction();
+
+  if (!movies || movies.length === 0) {
+    return <EmptyMovie />;
+    // return <MovieList />;
+  }
+
+  return (
+    <>
+      <StoreInitializer movies={movies} />
+      <MovieList />
+    </>
+  );
+}

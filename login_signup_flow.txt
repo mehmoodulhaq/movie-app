@@ -1,0 +1,322 @@
+Auth implementation plan and decisions
+
+1) Current state (observed):
+- Server actions exist in `src/lib/auth/actions.ts` using an in-memory mock DB.
+- `src/lib/auth.ts` reads a single JWT from cookie `token` with long expiration (7d).
+- Client uses Redux Toolkit slice `src/store/slices/authSlice.ts` that calls server actions.
+- `proxy.ts` blocks access based on presence of `token` cookie.
+
+2) Goals:
+- Implement robust JWT-based auth with short-lived access token + long-lived refresh token.
+- Use TypeORM for persistent users and refresh tokens.
+- Use secure, httpOnly cookies for tokens.
+- Keep front-end Redux + server actions pattern; maintain TypeScript quality.
+
+3) Design decisions (proposed):
+- Access token: JWT, short expiry (15 minutes), cookie name: `token`.
+- Refresh token: JWT (or random string) with 30 days expiry, cookie name: `refreshToken`.
+- Store refresh tokens in DB in a new `RefreshToken` entity (supports multiple devices/sessions).
+- Hash stored refresh tokens using SHA256/Bcrypt for safety.
+- On refresh: verify refresh token cookie, check DB, rotate (issue new refresh token, mark old as revoked).
+- On logout: delete/revoke refresh token(s) and clear cookies.
+- Environment variables: `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, access/refresh expirations.
+
+4) Questions for you:
+- Do you prefer single-device refresh tokens (one token per user) or multiple-device tokens (allow many refresh tokens per user)?
+- Should refresh tokens be stored hashed in DB? (recommended: yes)
+
+5) Next immediate step (step 2):
+- Design the token formats and DB entity schema (`RefreshToken`), then implement server-side actions replacing mock DB calls.
+
+6) Tracking: update this file as we progress through implementation steps.
+
+---
+
+APPENDED: Multiple-refresh-token strategy (detailed)
+
+3.a) Chosen strategy (multiple-device sessions + hashed refresh tokens):
+- Access token: JWT, short expiry (15 minutes), cookie name: `token` (httpOnly, secure, sameSite=strict).
+- Refresh token: cryptographically-random string (opaque), long expiry (30 days), cookie name: `refreshToken` (httpOnly, secure, sameSite=strict).
+- Store a hashed version (SHA-256 hex) of the refresh token in the DB in a `RefreshToken` entity; never store raw tokens.
+- Support multiple refresh tokens per `User` (one per device/session). Each token row includes `expiresAt`, `revoked`, `createdAt`, and optional `replacedByTokenId` to track rotation.
+
+4.a) Token rotation & lifecycle (step-by-step):
+- On sign-in / sign-up:
+  1. Verify credentials and create a short-lived access JWT (payload: user id, email).
+  2. Generate a secure refresh token: `crypto.randomBytes(64).toString('hex')`.
+  3. Hash the refresh token: `crypto.createHash('sha256').update(token).digest('hex')`.
+  4. Persist a new `RefreshToken` row: `{ userId, tokenHash, expiresAt, createdAt, revoked: false }`.
+  5. Set cookies: `token` (access JWT, maxAge 15m) and `refreshToken` (raw refresh token, maxAge 30d) as httpOnly cookies.
+
+- On refresh request (`/api/auth/refresh` or server action):
+  1. Read `refreshToken` cookie (presentedToken).
+  2. Hash presentedToken and lookup `RefreshToken` row by `tokenHash` and `userId` if available.
+  3. If not found, expired, or `revoked` => reject and require re-login.
+  4. If valid:
+     - Issue a new access token (JWT).
+     - Rotate refresh token: generate a new random token, hash and store it as a new `RefreshToken` row, set `replacedByTokenId` on the old row and mark old as `revoked=true`.
+     - Set `refreshToken` cookie to the new raw token and update `token` cookie for the access JWT.
+  5. Return success.
+
+- On logout:
+  1. If `refreshToken` cookie exists, hash it and find the DB row; mark it `revoked=true` (or delete) and clear the `token` and `refreshToken` cookies.
+
+5.a) `RefreshToken` entity schema (TypeORM, proposed):
+- `id` (uuid) - primary key
+- `user` (ManyToOne -> User)
+- `tokenHash` (string) - SHA-256 hex digest (unique index)
+- `expiresAt` (Date)
+- `revoked` (boolean) default false
+- `createdAt` (Date)
+- `replacedByTokenId` (nullable uuid) - FK to another RefreshToken
+
+6.a) Security & best practices:
+- Use environment secrets: `JWT_ACCESS_SECRET`, `JWT_ACCESS_EXPIRES` (e.g., '15m'), `REFRESH_TOKEN_EXPIRES_DAYS` (e.g., 30).
+- Cookies must be `httpOnly`, `secure` in production, `sameSite: 'strict'`, `path: '/'`.
+- Rotate refresh tokens on every refresh to make them single-use and mitigate replay attacks.
+- Consider additional metadata (IP, userAgent) on `RefreshToken` rows to support session listing/revocation UI.
+
+7.a) Server actions / endpoints to implement (order):
+- `signUpAction(email, password, name)` — create `User`, create access + refresh tokens, store hashed refresh token, set cookies.
+- `signInAction(email, password)` — same as signUp post-creation.
+- `refreshAction()` — read cookie, validate hashed token in DB, rotate and return/set new tokens.
+- `logOutAction()` — revoke refresh token and clear cookies.
+
+8.a) Next concrete step (I'll implement next):
+- Add `src/entities/RefreshToken.ts` TypeORM entity and a small `src/lib/auth/tokenUtils.ts` with helpers: `generateRefreshToken()`, `hashToken()`, `setAuthCookies(response?, accessToken, refreshToken)` (server actions will use `cookies()` API to set cookies).
+
+9.a) Confirmations:
+- You confirmed multiple-device sessions and hashed refresh tokens. Proceeding with opaque refresh tokens and the plan above.
+
+Tracking: update this file as we progress through implementation steps.
+ 
+DECISION (auth token storage):
+- Chosen: keep the raw access token out of Redux in production, but mirror it in Redux during development for debugging.
+- Implementation: `src/store/slices/authSlice.ts` now only assigns `state.token` when `process.env.NODE_ENV !== 'production'`.
+- Rationale: httpOnly cookies protect tokens from XSS; storing tokens in Redux reintroduces risk. Mirroring in dev aids debugging but is disabled in prod.
+- Reversible: change is isolated to the slice; to fully remove token from client state remove `token` from `AuthState` and related reducers.
+
+RESEARCH: Next.js 16 / React 19 — middleware & auth strategies
+- Next.js 16 renames/deprecates `middleware.ts` in favor of `proxy.ts` (Proxy) which runs on Node.js runtime and can read/set cookies and headers before route handling. Proxy is powerful but intended for network-bound tasks (rewrites/redirects) and the docs recommend avoiding Proxy unless necessary.
+- With httpOnly cookies the common patterns are:
+  - Client-side fetch wrapper (recommended): add a centralized `fetch`/Axios wrapper that on 401 calls the `refresh` server action or route, retries the original request, and surfaces errors to the UI. Works for SPA requests and client components.
+  - Server-side handling for SSR/Server Actions: use Server Actions / Route Handlers to validate access token, and if expired, call the refresh flow server-side (has access to cookies) and continue the request with renewed cookies — keeps rotation on the server and avoids extra round-trips from client.
+  - Proxy (`proxy.ts`): can gate requests and perform auth checks at the network boundary (Edge/Node). Useful for global redirects or short-circuiting requests, but less ergonomic for token rotation because rotation must set `Set-Cookie` headers and persist hashed tokens in the DB; Proxy is more invasive and the docs recommend it as a last resort.
+
+Recommended approach for this app:
+- Primary: implement a client fetch wrapper (or Axios interceptor) that:
+  1. Performs requests to API/Server Actions normally (cookies sent automatically).
+  2. On 401 response: calls a server `refresh` action/route to rotate tokens (server sets new httpOnly cookies).
+  3. If refresh succeeds, retries the original request once; if it fails, dispatch logout and surface auth UI.
+
+- SSR / server-rendered paths: implement server-side token check in Server Actions or Route Handlers that attempts refresh (using cookies + DB) before failing the request. This keeps SSR secure and avoids exposing tokens client-side.
+
+- Use `proxy.ts` only if you need global path-level gating or CDN-edge redirects; otherwise prefer client/server combination above.
+
+Next steps (to add to plan):
+- Implement client fetch wrapper + interceptor and wire `refreshAuth` thunk to it.
+- Add server-side helper to attempt refresh in Server Actions/Route Handlers for SSR flows.
+- (Optional) Add `proxy.ts` gating for protected pages if we need centralized redirect behavior.
+ 
+DB migration & seed added:
+- Added initial TypeORM migration: `src/migrations/1680000000000-Init.ts` (creates `users`, `movies`, `refresh_tokens`).
+- Added seed script: `src/seeds/seed.ts` which inserts a dummy user and a refresh token (prints raw refresh token for dev).
+
+How to run migrations & seed (local):
+1. Ensure your `.env` contains `DATABASE_URL` and optional `SEED_EMAIL`/`SEED_PASSWORD`.
+2. Generate/compile migrations (if you prefer generating instead of using the checked-in migration):
+  - Example (TypeORM CLI via ts-node):
+    ```bash
+    npx ts-node ./node_modules/typeorm/cli.js migration:generate -n <Name> -d src/lib/db.ts
+    ```
+3. Run migrations:
+  - Example CLI command:
+    ```bash
+    npx ts-node ./node_modules/typeorm/cli.js migration:run -d src/lib/db.ts
+    ```
+  - Or using the `AppDataSource` configured in `src/lib/db.ts` with your preferred TypeORM tooling.
+4. Run seed script (after migrations):
+  ```bash
+  npx ts-node src/seeds/seed.ts
+  ```
+
+Notes:
+- Ensure the Postgres extension `uuid-ossp` is enabled on the target DB (migration creates it if possible).
+- In development we keep `synchronize` enabled (`src/lib/db.ts` sets it when `NODE_ENV === 'development'`) for fast iteration; in production set `NODE_ENV=production` and use migrations.
+- I did not run migrations against your DB. If you want me to run them now, confirm DB access and I will proceed.
+
+------------------------------------------------------------
+FRONT-END INTEGRATION & MANUAL RUNWORKFLOW
+------------------------------------------------------------
+Decision: Keep the pixel-perfect `SignInForm` and `SignUpForm` components unchanged visually — only attach behavior (thunks, redirects, auth init). We already wired the UI to the auth thunks and added `AuthInitializer`.
+
+Pre-reqs (local):
+- Ensure `.env` contains at least:
+  - `DATABASE_URL` (Postgres connection string)
+  - `NODE_ENV=development` (for local dev where `synchronize` is enabled)
+  - Optional seeds: `SEED_EMAIL`, `SEED_PASSWORD`
+
+Commands (run locally in project root):
+
+1) Install dependencies (if not already):
+
+```
+npm install
+```
+
+2) Run migrations (applies `src/migrations/*.ts`):
+
+```
+npm run db:migrate:run
+```
+
+3) Seed the DB (creates a dummy user and prints the raw refresh token for dev):
+
+```
+npm run db:seed
+```
+
+4) Start development server:
+
+```
+npm run dev
+```
+
+Manual smoke test checklist (post-migrations & seed):
+- Open the app in a browser (http://localhost:3000).
+- Attempt to access a protected route (e.g., `/movie` or `/dashboard`) — should redirect to `/signin` if not authenticated.
+- Use Sign Up UI to create a new account. After success, you should be redirected to `/movie` (or configured route).
+- Use Sign In UI to sign in with an account. After success, verify you are redirected to the intended route.
+- Inspect cookies in the browser devtools: you should see `token` and `refreshToken` cookies set with HttpOnly flagged (cannot be read by JS); they will appear under Application → Cookies but HttpOnly prevents access from console.
+- Force a 401 (or wait until access token expiry) and verify the client `apiFetch`/refresh flow rotates the refresh token and retries the request (server should persist new hashed refresh token in DB).
+- Visit the Sessions UI (if enabled) and revoke other sessions; confirm revoked sessions are marked and those refresh tokens no longer allow refresh.
+
+Troubleshooting notes:
+- If migrations fail due to DB connectivity, check `DATABASE_URL` and that the Postgres server accepts connections.
+- If `uuid-ossp` extension is blocked, create it manually in Postgres: `CREATE EXTENSION IF NOT EXISTS "uuid-ossp";`.
+- If cookies are not set in dev, ensure you're hitting the same host/port and that `secure` is false for non-HTTPS dev env (tokenUtils uses NODE_ENV to toggle secure flag).
+
+Next steps after you run the above manually:
+- Report any runtime errors or failing steps and I will fix them in the codebase.
+- After successful manual verification, I'll wire `apiFetch` into any remaining direct fetch calls and add client-side route guards where needed.
+
+------------------------------------------------------------
+Auth implementation plan and decisions
+
+1) Current state (observed):
+- Server actions exist in `src/lib/auth/actions.ts` using an in-memory mock DB.
+- `src/lib/auth.ts` reads a single JWT from cookie `token` with long expiration (7d).
+- Client uses Redux Toolkit slice `src/store/slices/authSlice.ts` that calls server actions.
+- `proxy.ts` blocks access based on presence of `token` cookie.
+
+2) Goals:
+- Implement robust JWT-based auth with short-lived access token + long-lived refresh token.
+- Use TypeORM for persistent users and refresh tokens.
+- Use secure, httpOnly cookies for tokens.
+- Keep front-end Redux + server actions pattern; maintain TypeScript quality.
+
+3) Design decisions (proposed):
+- Access token: JWT, short expiry (15 minutes), cookie name: `token`.
+- Refresh token: JWT (or random string) with 30 days expiry, cookie name: `refreshToken`.
+- Store refresh tokens in DB in a new `RefreshToken` entity (supports multiple devices/sessions).
+- Hash stored refresh tokens using SHA256/Bcrypt for safety.
+- On refresh: verify refresh token cookie, check DB, rotate (issue new refresh token, mark old as revoked).
+- On logout: delete/revoke refresh token(s) and clear cookies.
+- Environment variables: `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, access/refresh expirations.
+
+4) Questions for you:
+- Do you prefer single-device refresh tokens (one token per user) or multiple-device tokens (allow many refresh tokens per user)?
+- Should refresh tokens be stored hashed in DB? (recommended: yes)
+
+5) Next immediate step (step 2):
+- Design the token formats and DB entity schema (`RefreshToken`), then implement server-side actions replacing mock DB calls.
+
+6) Tracking: update this file as we progress through implementation steps.
+
+
+DB migration & env validation plan
+1) Env validation
+   - Ensure required env vars: DATABASE_URL, NODE_ENV, JWT_ACCESS_SECRET, JWT_REFRESH_SECRET (optional), JWT_ACCESS_EXPIRES, REFRESH_TOKEN_EXPIRES_DAYS.
+   - Fail fast on startup if missing (dev log + exit in CI/prod).
+
+2) Dev vs Prod DB strategy
+   - Dev: set TypeORM synchronize = true when NODE_ENV !== 'production' for rapid iteration.
+   - Prod: synchronize = false; use migrations.
+
+3) Migration tooling
+   - Add TypeORM DataSource config (if missing) at src/lib/dataSource.ts exporting DataSource.
+   - Add npm scripts:
+     - "typeorm:generate": "typeorm-ts-node-commonjs migration:generate ./src/migrations/$npm_config-name -d src/lib/dataSource.ts"
+     - "typeorm:run": "typeorm-ts-node-commonjs migration:run -d src/lib/dataSource.ts"
+     - (or use typeorm CLI variant installed devDependency)
+   - Provide example command to generate initial migration and to run it.
+
+4) Safe rollout steps
+   - Generate initial migration from current entities.
+   - Run migration against a staging DB; verify.
+   - Run migration in production.
+
+5) Implementation tasks I'll perform now (one-by-one):
+   A. Add env validation helper (src/lib/env.ts) to check required vars.
+   B. Add / update src/lib/dataSource.ts to export configured DataSource (synchronize toggled by NODE_ENV).
+   C. Add npm scripts for migration generation/run and README snippet.
+   D. (Optional) If you want, I can generate the init
+
+
+
+ENV VARS (required / recommended)
+- Required:
+  - DATABASE_URL             — Postgres connection URL (already present)
+  - NODE_ENV                 — "development" | "production" (affects synchronize)
+  - JWT_ACCESS_SECRET        — secret for access token signing
+  - JWT_REFRESH_SECRET       — secret for refresh token signing (can be different)
+  - JWT_ACCESS_EXPIRES       — e.g. "15m" (access token lifetime)
+  - REFRESH_TOKEN_EXPIRES_DAYS — integer days, e.g. "30"
+
+- Recommended / optional:
+  - PORT                     — server port (if not using Next default)
+  - FRONTEND_URL             — used for redirect links in emails (optional)
+  - SMTP_HOST/SMTP_USER/SMTP_PASS — if you send emails (optional)
+  - TYPEORM_SYNCHRONIZE      — set to "true" in dev only (use migrations in prod)
+  - LOG_LEVEL                — e.g. "info"/"debug" (optional)
+
+Example .env snippet
+JWT_ACCESS_SECRET=super-secret-access
+JWT_REFRESH_SECRET=super-secret-refresh
+JWT_ACCESS_EXPIRES=15m
+REFRESH_TOKEN_EXPIRES_DAYS=30
+DATABASE_URL=postgresql://user:pass@host:5432/dbname
+NODE_ENV=development
+TYPEORM_SYNCHRONIZE=true
+
+Notes
+- Keep JWT secrets strong and different. Rotate and store securely in production.
+- In production: set NODE_ENV=production, TYPEORM_SYNCHRONIZE=false, and run migrations.
+- Ensure DATABASE_URL allows SSL if using managed DB (e.g., Supabase).
+
+
+
+Enhanced Security Verification
+1. Strict Session Logout
+If you do NOT check "Remember Me":
+
+Sign in.
+Observe token cookie. It should now have "Expires / Max-Age" = Session.
+Close the browser completely.
+Reopen and visit /movie. You should be Logged Out immediately. (Previously, you might have stayed logged in for 15m; now it's strict).
+If you CHECK "Remember Me":
+
+Sign in.
+token cookie expires in 15m.
+refreshToken
+ cookie expires in 30 days.
+Close/Reopen browser: You remain logged in.
+2. Token Theft Protection (Blacklist)
+We now blacklist Access Tokens on logout to prevent replay attacks.
+
+Sign in.
+Open DevTools -> Application -> Cookies.
+Copy the token value.
+Sign out.
+Try to manually set that cookie value back and refresh the page.
+The server (Server Actions) will reject it because it's in the in-memory blacklist until it naturally expires.

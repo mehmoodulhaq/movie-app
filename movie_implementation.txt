@@ -1,0 +1,33 @@
+# Movie App Implementation Roadmap
+
+## 1. Fix & Stabilize
+- [x] Verify functionality of previous Redux refactor (Fetch Movies).
+- [x] Ensure no lint/build errors remain.
+
+## 2. Standard Toast Mechanism
+- [x] Install a toast library (`sonner`).
+- [x] Create a centralized `ToastProvider` (Layout).
+- [x] Replace logs with Toasts in:
+    - [x] Sign In (Done)
+    - [x] Sign Up (Done)
+- [ ] Remove redundant error UI (Alert boxes) from Auth forms.
+
+## 3. Server-Side Data Fetching & Hydration (New)
+- [ ] Create `fetchUserMovies` service (Server-side compatible).
+- [ ] Update `/movie/page.tsx` (Server Component):
+    - [ ] Fetch movies on the server.
+    - [ ] Show `loading.tsx` or Suspense fallback while fetching.
+- [ ] Implement `StoreInitializer` component to hydrate Redux store with server data.
+- [ ] Update `MovieList.tsx` to use store data (already prepared).
+
+## 4. Beautiful Loader Strategy
+- [x] Design reusable `Spinner` component.
+- [ ] Implement `loading.tsx` for route-level Suspense fallback.
+- [ ] Integrate Loader into Button Component (Sign In, Create).
+
+## 5. Create Movie Feature
+- [ ] Implement actual "Create Movie" form logic.
+- [ ] Handle file upload.
+
+## 6. Modern React Patterns
+- [ ] Refactor Form Actions: Use `useTransition`.

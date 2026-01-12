@@ -1,0 +1,17 @@
+
+> movie-app@0.1.0 db:migrate:run
+> npx ts-node -r dotenv/config --project tsconfig.tsnode.json ./node_modules/typeorm/cli.js migration:run -d src/lib/db.ts
+
+[90m[4mquery:[24m[39m [94mSELECT[0m [95mversion[0m[37m([0m[37m)[0m
+[90m[4mquery:[24m[39m [94mSELECT[0m [37m*[0m [94mFROM[0m [95mcurrent_schema[0m[37m([0m[37m)[0m
+[30m[41mError during migration run:[49m[39m
+DataTypeNotSupportedError: Data type "Object" in "RefreshToken.replacedByTokenId" is not supported by "postgres" database.
+    at /Users/mehmoodulhaq/Documents/movie_app/node_modules/src/metadata-builder/EntityMetadataValidator.ts:133:31
+    at Array.forEach (<anonymous>)
+    at EntityMetadataValidator.validate (/Users/mehmoodulhaq/Documents/movie_app/node_modules/src/metadata-builder/EntityMetadataValidator.ts:128:18)
+    at /Users/mehmoodulhaq/Documents/movie_app/node_modules/src/metadata-builder/EntityMetadataValidator.ts:43:18
+    at Array.forEach (<anonymous>)
+    at EntityMetadataValidator.validateMany (/Users/mehmoodulhaq/Documents/movie_app/node_modules/src/metadata-builder/EntityMetadataValidator.ts:42:25)
+    at DataSource.buildMetadatas (/Users/mehmoodulhaq/Documents/movie_app/node_modules/src/data-source/DataSource.ts:753:33)
+    at async DataSource.initialize (/Users/mehmoodulhaq/Documents/movie_app/node_modules/src/data-source/DataSource.ts:264:13)
+    at async Object.handler (/Users/mehmoodulhaq/Documents/movie_app/node_modules/src/commands/MigrationRunCommand.ts:52:13)

@@ -1,0 +1,280 @@
+# Create & Update Movie Implementation Plan
+
+## Overview
+Implement full CRUD functionality for movies with Cloudinary image upload using chunked/streaming approach.
+
+## Technology Stack
+- **Upload Library**: `uploadthing` or `next-cloudinary` (both support chunked uploads)
+- **Alternative**: Direct Cloudinary SDK with custom chunking
+- **State Management**: Redux Toolkit (movieSlice)
+- **Form Handling**: React hooks with validation
+- **Image Upload**: Client → Server Action → Cloudinary (chunked)
+
+## Environment Variables (.env)
+```
+CLOUDINARY_CLOUD_NAME=your_cloud_name
+CLOUDINARY_API_KEY=your_api_key
+CLOUDINARY_API_SECRET=your_api_secret
+CLOUDINARY_UPLOAD_PRESET=your_preset (optional, for unsigned uploads)
+```
+
+## Architecture
+
+### 1. File Structure
+```
+src/
+├── lib/
+│   └── movies/
+│       ├── actions.ts (existing - add create/update/delete)
+│       └── cloudinary.ts (NEW - upload utilities)
+├── store/
+│   └── slices/
+│       └── movieSlice.ts (existing - add create/update/delete reducers)
+├── components/
+│   ├── CreateMovieForm.tsx (existing - implement)
+│   ├── UpdateMovieForm.tsx (existing - implement)
+│   └── FileUploader.tsx (NEW - chunked upload component)
+└── app/
+    └── (protectedRoutes)/
+        └── movie/
+            ├── create/page.tsx (existing)
+            └── [id]/
+                └── update/page.tsx (NEW)
+```
+
+### 2. Upload Flow (Chunked Strategy)
+
+#### Client Side (FileUploader.tsx)
+1. User selects image file
+2. Validate file (type, size < 10MB)
+3. Create preview (optional)
+4. On form submit:
+   - Convert file to base64 or FormData
+   - Send to server action in chunks (if large) or single request
+
+#### Server Side (actions.ts)
+1. Receive file data
+2. Validate again (security)
+3. Upload to Cloudinary using SDK
+4. Cloudinary SDK handles chunking automatically for large files
+5. Return secure URL
+6. Save movie with poster URL to database
+
+### 3. Redux Integration
+
+#### movieSlice.ts Updates
+```typescript
+// Add to state
+interface MovieState {
+  movies: Movie[];
+  currentMovie: Movie | null; // For edit
+  loading: boolean;
+  uploadProgress: number; // For upload feedback
+  error: string | null;
+  total: number;
+}
+
+// Add async thunks
+- createMovie(movieData)
+- updateMovie(id, movieData)
+- deleteMovie(id)
+- fetchMovieById(id) // For edit page
+
+// Add reducers
+- setCurrentMovie
+- clearCurrentMovie
+- setUploadProgress
+```
+
+### 4. Server Actions (lib/movies/actions.ts)
+
+#### createMovieAction
+```typescript
+Input: { title, publishingYear, posterFile (base64 or buffer) }
+Steps:
+1. Verify user authentication
+2. Upload poster to Cloudinary
+3. Create movie record in DB with userId
+4. Return success + movie data
+```
+
+#### updateMovieAction
+```typescript
+Input: { id, title, publishingYear, posterFile? (optional) }
+Steps:
+1. Verify user owns this movie
+2. If new poster: upload to Cloudinary, delete old from Cloudinary
+3. Update movie record
+4. Return success + updated movie
+```
+
+#### deleteMovieAction
+```typescript
+Input: { id }
+Steps:
+1. Verify user owns movie
+2. Delete poster from Cloudinary
+3. Delete movie from DB
+4. Return success
+```
+
+#### uploadToCloudinaryAction (helper)
+```typescript
+Input: { fileBuffer, fileName }
+Steps:
+1. Use Cloudinary SDK upload_stream
+2. Return secure_url
+```
+
+### 5. Cloudinary Setup (lib/movies/cloudinary.ts)
+
+```typescript
+import { v2 as cloudinary } from 'cloudinary';
+
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
+});
+
+export async function uploadImage(buffer: Buffer, folder = 'movies') {
+  return new Promise((resolve, reject) => {
+    const uploadStream = cloudinary.uploader.upload_stream(
+      {
+        folder,
+        resource_type: 'image',
+        transformation: [
+          { width: 500, height: 750, crop: 'fill' }, // Optimize for movie posters
+        ],
+      },
+      (error, result) => {
+        if (error) reject(error);
+        else resolve(result);
+      }
+    );
+    
+    // Pipe buffer to Cloudinary
+    const Readable = require('stream').Readable;
+    const stream = new Readable();
+    stream.push(buffer);
+    stream.push(null);
+    stream.pipe(uploadStream);
+  });
+}
+
+export async function deleteImage(publicId: string) {
+  return cloudinary.uploader.destroy(publicId);
+}
+```
+
+### 6. Component Implementation
+
+#### FileUploader.tsx (NEW)
+- Drag & drop or click to upload
+- Image preview
+- Progress bar (if using chunked upload)
+- File validation (type, size)
+- Error handling
+
+#### CreateMovieForm.tsx
+- Title input (required)
+- Publishing Year input (required, 4 digits)
+- FileUploader component
+- Submit button with loading state
+- Cancel button (navigate back)
+- Form validation
+- On submit: dispatch createMovie thunk
+- On success: navigate to /movie
+
+#### UpdateMovieForm.tsx
+- Same as CreateMovieForm but:
+  - Fetch movie by ID on mount
+  - Pre-fill form fields
+  - Show current poster
+  - Allow poster replacement (optional)
+  - On submit: dispatch updateMovie thunk
+
+### 7. Routing
+
+#### Movie Card Click Handler
+```typescript
+// In MovieCard.tsx
+onClick={() => router.push(`/movie/${movie.id}/update`)}
+```
+
+#### Update Page
+```
+/movie/[id]/update/page.tsx
+- Fetch movie by ID (server or client)
+- Render UpdateMovieForm with movie data
+```
+
+### 8. Implementation Steps
+
+1. **Setup Cloudinary** (Step 1)
+   - Install: `npm install cloudinary`
+   - Create lib/movies/cloudinary.ts
+   - Add .env variables
+
+2. **Create FileUploader Component** (Step 2)
+   - Build reusable upload component
+   - Handle file selection, preview, validation
+
+3. **Update movieSlice** (Step 3)
+   - Add createMovie, updateMovie, deleteMovie thunks
+   - Add necessary reducers and state
+
+4. **Implement Server Actions** (Step 4)
+   - createMovieAction
+   - updateMovieAction
+   - deleteMovieAction
+   - uploadToCloudinaryAction
+
+5. **Implement CreateMovieForm** (Step 5)
+   - Wire up form with FileUploader
+   - Connect to Redux
+   - Handle submission
+
+6. **Create Update Route** (Step 6)
+   - Create /movie/[id]/update/page.tsx
+   - Fetch movie data
+   - Render UpdateMovieForm
+
+7. **Implement UpdateMovieForm** (Step 7)
+   - Similar to Create but with pre-filled data
+   - Handle optional poster update
+
+8. **Add Click Handler to MovieCard** (Step 8)
+   - Navigate to update page on click
+
+9. **Testing** (Step 9)
+   - Test create flow
+   - Test update flow
+   - Test image upload
+   - Test validation
+
+## Security Considerations
+- Validate file types (only images)
+- Limit file size (10MB max)
+- Verify user owns movie before update/delete
+- Sanitize inputs
+- Use signed Cloudinary URLs if needed
+
+## Error Handling
+- Network errors during upload
+- Cloudinary API errors
+- Database errors
+- Invalid file types/sizes
+- User feedback via toasts (sonner)
+
+## Performance Optimizations
+- Image transformation at Cloudinary (resize, optimize)
+- Lazy load images in list
+- Optimistic UI updates
+- Cache movie data in Redux
+
+## Notes
+- Cloudinary SDK handles chunking automatically for large files
+- For explicit chunking control, use upload_large with chunk_size option
+- Consider adding delete confirmation modal
+- Consider adding image cropping tool (react-image-crop)
