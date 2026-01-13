@@ -22,7 +22,7 @@ jobs:
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci
+        run: npm install --legacy-peer-deps
 
       - name: Build Next.js app
         env:
@@ -32,12 +32,16 @@ jobs:
 
       - name: Create deployment package
         run: |
-          mkdir -p deploy/scripts
-          cp -r .next deploy/
+          mkdir -p deploy
+          # 1. Copy standalone output (includes server.js and node_modules)
+          cp -r .next/standalone/. deploy/
+          # 2. Manually copy static assets and public folder
+          cp -r .next/static deploy/.next/static
           cp -r public deploy/ 2>/dev/null || true
-          cp package.json package-lock.json deploy/
-          cp next.config.* deploy/ 2>/dev/null || true
-          cp deploy.sh deploy/scripts/ 2>/dev/null || true
+          # 3. Copy the deployment script to ROOT of package
+          cp deploy.sh deploy/
+          
+          # Create the tarball from the deploy directory
           tar -czf deploy.tar.gz -C deploy .
           
       - name: Deploy to EC2 (Blue-Green)
@@ -47,28 +51,31 @@ jobs:
           EC2_SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
           EC2_APP_PATH: ${{ secrets.EC2_APP_PATH }}
         run: |
-          # Setup SSH
           mkdir -p ~/.ssh
           echo "$EC2_SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -H $EC2_HOST >> ~/.ssh/known_hosts
           
-          # Upload deployment package
           scp -i ~/.ssh/deploy_key deploy.tar.gz $EC2_USERNAME@$EC2_HOST:/tmp/
           
-          # Execute deployment on EC2
           ssh -i ~/.ssh/deploy_key $EC2_USERNAME@$EC2_HOST << 'ENDSSH'
             set -e
             APP_PATH="${{ secrets.EC2_APP_PATH }}"
             
-            echo "========================================="
-            echo "Starting Blue-Green Deployment"
-            echo "========================================="
+            # Extract to a temp dir
+            mkdir -p /tmp/deploy_temp
+            tar -xzf /tmp/deploy.tar.gz -C /tmp/deploy_temp
             
-            # Ensure script is executable and run it
-            chmod +x $APP_PATH/scripts/deploy.sh
-            bash $APP_PATH/scripts/deploy.sh
+            # Ensure deploy.sh is moved to APP_PATH root and is executable
+            cp /tmp/deploy_temp/deploy.sh $APP_PATH/deploy.sh
+            chmod +x $APP_PATH/deploy.sh
+            rm -rf /tmp/deploy_temp
             
+            echo "========================================="
+            echo "Starting Optimized Standalone Deployment"
+            echo "========================================="
+            # Run from APP_PATH root
+            bash $APP_PATH/deploy.sh
           ENDSSH
           
       - name: Verify deployment
