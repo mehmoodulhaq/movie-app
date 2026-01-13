@@ -48,7 +48,7 @@ next-env.d.ts
 # vscode
 /.vscode/
 
-deploy.sh
+# deploy scripts
 revert.sh
 setup.sh
 
