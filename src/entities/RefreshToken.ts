@@ -59,12 +59,12 @@ export class RefreshToken {
   revoked!: boolean;
 
   // Self-referencing relation for token rotation
-  @ManyToOne(() => RefreshToken, { nullable: true, onDelete: 'SET NULL' })
+  @ManyToOne('RefreshToken', { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'replacedByTokenId' })
   replacedByToken?: RefreshToken | null;
 
-  @Column({ type: 'uuid', nullable: true })
-  replacedByTokenId?: string | null;
+  @Column({ type: 'uuid', nullable: true, name: 'replacedByTokenId' })
+  replacedId?: string | null;
 
   @CreateDateColumn()
   createdAt!: Date;

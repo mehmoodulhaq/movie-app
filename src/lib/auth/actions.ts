@@ -224,7 +224,7 @@ export async function refreshAction(): Promise<AuthResponse> {
     );
 
     existing.revoked = true;
-    existing.replacedByTokenId = replacement.id;
+    existing.replacedId = replacement.id;
     await refreshTokens.save(existing);
 
     const accessToken = generateAccessToken({
@@ -267,7 +267,7 @@ export async function listSessionsAction(): Promise<{ success: boolean; sessions
       createdAt: r.createdAt,
       expiresAt: r.expiresAt,
       revoked: r.revoked,
-      replacedByTokenId: r.replacedByTokenId ?? null,
+      replacedByTokenId: r.replacedId ?? null,
     }));
 
     return { success: true, sessions };

@@ -10,7 +10,7 @@ import {
 interface Movie {
     id: string;
     title: string;
-    publishingYear: number;
+    publishingYear: string; // ISO UTC
     poster: string;
 }
 

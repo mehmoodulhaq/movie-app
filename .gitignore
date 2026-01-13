@@ -47,3 +47,12 @@ next-env.d.ts
 
 # vscode
 /.vscode/
+
+deploy.sh
+revert.sh
+setup.sh
+
+
+
+deploy/
+deploy.tar.gz

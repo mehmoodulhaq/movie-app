@@ -6,14 +6,14 @@ import { useLocale } from 'next-intl';
 interface MovieCardProps {
     id: string;
     title: string;
-    year: number;
+    year: string; // ISO UTC
     posterUrl: string;
 }
 
 export default function MovieCard({
     id,
     title = "Movie 1",
-    year = 2021,
+    year = new Date().toISOString(),
     posterUrl,
 }: MovieCardProps) {
     const router = useRouter();
@@ -64,7 +64,7 @@ export default function MovieCard({
                         {title}
                     </h3>
                     <p className="body-sm text-neutral-400 mt-1">
-                        {year}
+                        {new Date(year).getUTCFullYear()}
                     </p>
                 </div>
             </div>

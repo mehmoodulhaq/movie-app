@@ -40,7 +40,7 @@ export async function fetchMoviesAction() {
         const userMovies = rawMovies.map(movie => ({
             id: movie.id,
             title: movie.title,
-            publishingYear: movie.publishingYear,
+            publishingYear: movie.publishingYear.toISOString(),
             poster: movie.poster,
             userId: movie.userId,
             createdAt: movie.createdAt?.toISOString(),
@@ -90,7 +90,7 @@ export async function fetchMovieByIdAction(id: string) {
             movie: {
                 id: movie.id,
                 title: movie.title,
-                publishingYear: movie.publishingYear,
+                publishingYear: movie.publishingYear.toISOString(),
                 poster: movie.poster,
                 userId: movie.userId,
                 createdAt: movie.createdAt?.toISOString(),
@@ -119,8 +119,8 @@ export async function createMovieAction(formData: FormData) {
             return { success: false, message: 'Missing required fields' };
         }
 
-        if (!/^\d{4}$/.test(publishingYear)) {
-            return { success: false, message: 'Invalid year format' };
+        if (isNaN(Date.parse(publishingYear))) {
+            return { success: false, message: 'Invalid date format' };
         }
 
         // Upload image to Cloudinary
@@ -132,7 +132,7 @@ export async function createMovieAction(formData: FormData) {
         const movies = await movieRepo();
         const movie = movies.create({
             title,
-            publishingYear: parseInt(publishingYear),
+            publishingYear: new Date(publishingYear),
             poster: uploadResult.secure_url,
             userId,
         });
@@ -145,7 +145,7 @@ export async function createMovieAction(formData: FormData) {
             movie: {
                 id: savedMovie.id,
                 title: savedMovie.title,
-                publishingYear: savedMovie.publishingYear,
+                publishingYear: savedMovie.publishingYear.toISOString(),
                 poster: savedMovie.poster,
             },
         };
@@ -171,8 +171,8 @@ export async function updateMovieAction(id: string, formData: FormData) {
             return { success: false, message: 'Missing required fields' };
         }
 
-        if (!/^\d{4}$/.test(publishingYear)) {
-            return { success: false, message: 'Invalid year format' };
+        if (isNaN(Date.parse(publishingYear))) {
+            return { success: false, message: 'Invalid date format' };
         }
 
         const movies = await movieRepo();
@@ -186,7 +186,7 @@ export async function updateMovieAction(id: string, formData: FormData) {
 
         // Update basic fields
         movie.title = title;
-        movie.publishingYear = parseInt(publishingYear);
+        movie.publishingYear = new Date(publishingYear);
 
         // If new poster provided, upload and replace
         if (posterFile && posterFile.size > 0) {
@@ -216,7 +216,7 @@ export async function updateMovieAction(id: string, formData: FormData) {
             movie: {
                 id: updatedMovie.id,
                 title: updatedMovie.title,
-                publishingYear: updatedMovie.publishingYear,
+                publishingYear: updatedMovie.publishingYear.toISOString(),
                 poster: updatedMovie.poster,
             },
         };

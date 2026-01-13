@@ -42,8 +42,8 @@ export class Movie {
   @Column({ nullable: false })
   title!: string;
 
-  @Column({ nullable: false })
-  publishingYear!: number;
+  @Column({ type: 'timestamptz', nullable: false })
+  publishingYear!: Date;
 
   @Column({ nullable: false })
   poster!: string;

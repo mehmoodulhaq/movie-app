@@ -127,7 +127,7 @@ async function seed() {
   for (const movieData of moviesData) {
     const movie = new Movie();
     movie.title = movieData.title;
-    movie.publishingYear = movieData.publishingYear;
+    movie.publishingYear = new Date(`${movieData.publishingYear}-01-01T00:00:00Z`);
     movie.poster = movieData.poster;
     movie.user = user;
 

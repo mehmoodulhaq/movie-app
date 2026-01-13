@@ -32,11 +32,12 @@ jobs:
 
       - name: Create deployment package
         run: |
-          mkdir -p deploy
+          mkdir -p deploy/scripts
           cp -r .next deploy/
           cp -r public deploy/ 2>/dev/null || true
           cp package.json package-lock.json deploy/
           cp next.config.* deploy/ 2>/dev/null || true
+          cp deploy.sh deploy/scripts/ 2>/dev/null || true
           tar -czf deploy.tar.gz -C deploy .
           
       - name: Deploy to EC2 (Blue-Green)
@@ -64,20 +65,9 @@ jobs:
             echo "Starting Blue-Green Deployment"
             echo "========================================="
             
-            # Run deployment script
+            # Ensure script is executable and run it
+            chmod +x $APP_PATH/scripts/deploy.sh
             bash $APP_PATH/scripts/deploy.sh
-            
-            if [ $? -eq 0 ]; then
-              echo "========================================="
-              echo "✓ Deployment successful!"
-              echo "========================================="
-              exit 0
-            else
-              echo "========================================="
-              echo "✗ Deployment failed!"
-              echo "========================================="
-              exit 1
-            fi
             
           ENDSSH
           

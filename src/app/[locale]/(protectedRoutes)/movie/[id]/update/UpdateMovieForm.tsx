@@ -12,6 +12,7 @@ import { fetchMovieById, updateMovie, clearCurrentMovie } from '@/store/slices/m
 import { useTranslations, useLocale } from 'next-intl';
 import LocaleSwitcher from '@/components/LocaleSwitcher';
 import LogoutButton from '@/components/LogoutButton';
+import DatePicker from '@/components/DatePicker';
 
 interface UpdateMovieFormProps {
     movieId: string;
@@ -55,15 +56,14 @@ export default function UpdateMovieForm({ movieId }: UpdateMovieFormProps) {
     useEffect(() => {
         if (currentMovie) {
             setTitle(currentMovie.title);
-            setYear(currentMovie.publishingYear.toString());
+            setYear(currentMovie.publishingYear);
         }
     }, [currentMovie]);
 
     const validate = () => {
         const newErrors: typeof errors = {};
         if (!title.trim()) newErrors.title = t('titleRequired');
-        if (!year.trim()) newErrors.year = t('yearRequired');
-        else if (!/^\d{4}$/.test(year)) newErrors.year = t('yearMustBe4Digits');
+        if (!year) newErrors.year = t('yearRequired');
 
         setErrors(newErrors);
         return Object.keys(newErrors).length === 0;
@@ -156,11 +156,11 @@ export default function UpdateMovieForm({ movieId }: UpdateMovieFormProps) {
 
                         {/* Year Input - Right middle on desktop */}
                         <div className="[grid-area:year-mobile] sm:[grid-area:year-desktop]">
-                            <Input
-                                type="number"
+                            <DatePicker
+                                mode="year"
                                 placeholder={t('yearPlaceholder')}
                                 value={year}
-                                onChange={(e) => setYear(e.target.value)}
+                                onChange={(val) => setYear(val)}
                                 error={errors.year}
                                 className="w-full sm:w-[216px]"
                             />
