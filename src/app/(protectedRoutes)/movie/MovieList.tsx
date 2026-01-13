@@ -1,10 +1,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import MovieCard from '@/components/MovieCard';
+import MovieCard from '@/app/(protectedRoutes)/movie/MovieCard';
 import Wave from '@/components/Wave';
 import LogoutButton from '@/components/LogoutButton';
-import CreateMovie from '@/components/CreateMovieButton';
+import CreateMovie from '@/app/(protectedRoutes)/movie/create/CreateMovieButton';
 import Spinner from '@/components/Spinner';
 import { useAppDispatch, useAppSelector } from '@/hooks'; // or @/hooks/index
 import { fetchMovies } from '@/store/slices/movieSlice';

@@ -1,6 +1,6 @@
-import MovieList from '@/components/MovieList';
+import MovieList from '@/app/(protectedRoutes)/movie/MovieList';
 import StoreInitializer from '@/components/StoreInitializer';
-import EmptyMovie from '@/components/EmptyMovie';
+import EmptyMovie from '@/app/(protectedRoutes)/movie/EmptyMovie';
 import { fetchMoviesAction } from '@/lib/movies/actions';
 
 export default async function MoviePage() {

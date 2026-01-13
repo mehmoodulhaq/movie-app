@@ -1,7 +1,7 @@
 'use client';
 
 import Button from '@/components/Button';
-import CreateMovieButton from '@/components/CreateMovieButton';
+import CreateMovieButton from '@/app/(protectedRoutes)/movie/create/CreateMovieButton';
 import LogoutButton from '@/components/LogoutButton';
 import Wave from '@/components/Wave';
 import Spinner from '@/components/Spinner';

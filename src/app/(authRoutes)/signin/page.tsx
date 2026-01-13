@@ -7,7 +7,7 @@
  */
 
 import { Suspense } from 'react';
-import SignInForm from '@/components/SignInForm';
+import SignInForm from '@/app/(authRoutes)/signin/SignInForm';
 import { Metadata } from 'next';
 import Link from 'next/link';
 

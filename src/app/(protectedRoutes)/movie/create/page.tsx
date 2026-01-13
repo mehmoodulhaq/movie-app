@@ -1,4 +1,4 @@
-import CreateMovieForm from '@/components/CreateMovieForm';
+import CreateMovieForm from '@/app/(protectedRoutes)/movie/create/CreateMovieForm';
 
 export default function CreateMoviePage() {
     return (

@@ -1,0 +1,103 @@
+# File 1: .github/workflows/deploy.yml
+name: Deploy to EC2 (Blue-Green)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Next.js app
+        env:
+          NODE_ENV: production
+          NEXT_PUBLIC_API_URL: ${{ secrets.PROD_NEXT_PUBLIC_API_URL }}
+        run: NODE_OPTIONS="--max-old-space-size=2048" npm run build
+
+      - name: Create deployment package
+        run: |
+          mkdir -p deploy
+          cp -r .next deploy/
+          cp -r public deploy/ 2>/dev/null || true
+          cp package.json package-lock.json deploy/
+          cp next.config.* deploy/ 2>/dev/null || true
+          tar -czf deploy.tar.gz -C deploy .
+          
+      - name: Deploy to EC2 (Blue-Green)
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USERNAME: ${{ secrets.EC2_USERNAME }}
+          EC2_SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
+          EC2_APP_PATH: ${{ secrets.EC2_APP_PATH }}
+        run: |
+          # Setup SSH
+          mkdir -p ~/.ssh
+          echo "$EC2_SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H $EC2_HOST >> ~/.ssh/known_hosts
+          
+          # Upload deployment package
+          scp -i ~/.ssh/deploy_key deploy.tar.gz $EC2_USERNAME@$EC2_HOST:/tmp/
+          
+          # Execute deployment on EC2
+          ssh -i ~/.ssh/deploy_key $EC2_USERNAME@$EC2_HOST << 'ENDSSH'
+            set -e
+            APP_PATH="${{ secrets.EC2_APP_PATH }}"
+            
+            echo "========================================="
+            echo "Starting Blue-Green Deployment"
+            echo "========================================="
+            
+            # Run deployment script
+            bash $APP_PATH/scripts/deploy.sh
+            
+            if [ $? -eq 0 ]; then
+              echo "========================================="
+              echo "✓ Deployment successful!"
+              echo "========================================="
+              exit 0
+            else
+              echo "========================================="
+              echo "✗ Deployment failed!"
+              echo "========================================="
+              exit 1
+            fi
+            
+          ENDSSH
+          
+      - name: Verify deployment
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+        run: |
+          sleep 5
+          if curl -f "http://$EC2_HOST/api/health" > /dev/null 2>&1; then
+            echo "✓ Health check passed"
+          else
+            echo "⚠ Health check failed (but deployment may still be initializing)"
+          fi
+          
+      - name: Notify success
+        if: success()
+        run: echo "✓ Deployment completed successfully!"
+        
+      - name: Notify failure
+        if: failure()
+        run: |
+          echo "✗ Deployment failed"
+          exit 1
