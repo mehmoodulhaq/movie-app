@@ -7,10 +7,14 @@ import { useAuth } from '@/hooks/useAuth';
 import Input from '@/components/Input';
 import Button from '@/components/Button';
 import Wave from '@/components/Wave';
+import { useTranslations, useLocale } from 'next-intl';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import LocaleSwitcher from '@/components/LocaleSwitcher';
 
 export default function SignUpForm() {
+  const t = useTranslations('Auth');
+  const locale = useLocale();
   const router = useRouter();
   const { signUp } = useAuth();
   const { loading, error } = useAppSelector((state) => state.auth);
@@ -29,7 +33,7 @@ export default function SignUpForm() {
     const value = e.target.value;
     setName(value);
     setNameError(
-      !value ? 'Name is required' : value.length < 2 ? 'Name must be at least 2 characters' : ''
+      !value ? t('nameRequired') : value.length < 2 ? t('nameMinLength') : ''
     );
   };
 
@@ -37,7 +41,7 @@ export default function SignUpForm() {
     const value = e.target.value;
     setEmail(value);
     setEmailError(
-      !value ? 'Email is required' : !value.includes('@') ? 'Please enter a valid email' : ''
+      !value ? t('emailRequired') : !value.includes('@') ? t('invalidEmail') : ''
     );
   };
 
@@ -46,15 +50,15 @@ export default function SignUpForm() {
     setPassword(value);
     setPasswordError(
       !value
-        ? 'Password is required'
+        ? t('passwordRequired')
         : value.length < 8
-          ? 'Password must be at least 8 characters'
+          ? t('passwordMinLength')
           : ''
     );
 
     // Live check for confirm password match
     if (confirmPassword && value !== confirmPassword) {
-      setConfirmPasswordError('Passwords do not match');
+      setConfirmPasswordError(t('passwordsDoNotMatch'));
     } else {
       setConfirmPasswordError('');
     }
@@ -65,9 +69,9 @@ export default function SignUpForm() {
     setConfirmPassword(value);
     setConfirmPasswordError(
       !value
-        ? 'Please confirm your password'
+        ? t('confirmPasswordRequired')
         : value !== password
-          ? 'Passwords do not match'
+          ? t('passwordsDoNotMatch')
           : ''
     );
   };
@@ -76,41 +80,44 @@ export default function SignUpForm() {
     e.preventDefault();
 
     if (!name || !email || !password || !confirmPassword) {
-      if (!name) setNameError('Name is required');
-      if (!email) setEmailError('Email is required');
-      if (!password) setPasswordError('Password is required');
-      if (!confirmPassword) setConfirmPasswordError('Please confirm your password');
+      if (!name) setNameError(t('nameRequired'));
+      if (!email) setEmailError(t('emailRequired'));
+      if (!password) setPasswordError(t('passwordRequired'));
+      if (!confirmPassword) setConfirmPasswordError(t('confirmPasswordRequired'));
       return;
     }
 
     if (nameError || emailError || passwordError || confirmPasswordError) return;
 
     if (password !== confirmPassword) {
-      setConfirmPasswordError('Passwords do not match');
+      setConfirmPasswordError(t('passwordsDoNotMatch'));
       return;
     }
 
     try {
       const result = await signUp(email, password, name) as any;
       if (result?.payload?.user) {
-        toast.success("Account created successfully!");
-        router.push('/movie');
+        toast.success(t('accountCreated'));
+        router.push(`/${locale}/movie`);
       } else {
-        toast.error(result.error || "Sign up failed");
+        toast.error(result.error || t('signUpFailed'));
       }
     } catch (err: any) {
       console.error('Sign up failed:', err);
-      toast.error(err.message || "Something went wrong during sign up");
+      toast.error(err.message || t('somethingWentWrong'));
     }
   };
 
   return (
     <div className="fixed inset-0 w-screen h-screen bg-background-300 flex items-center justify-center overflow-hidden">
+      <div className="absolute top-4 right-4 z-50">
+        <LocaleSwitcher />
+      </div>
       <div className="w-full h-full flex flex-col items-center justify-center p-3 sm:p-0">
         <div className="max-w-[428px] w-full sm:max-w-[300px]">
           {/* Title */}
           <h1 className="text-h2 sm:text-h1 font-semibold text-white text-center mb-10">
-            Sign up
+            {t('signUp')}
           </h1>
 
 
@@ -120,7 +127,7 @@ export default function SignUpForm() {
             {/* Name */}
             <Input
               type="text"
-              placeholder="Name"
+              placeholder={t('name')}
               value={name}
               onChange={handleNameChange}
               error={nameError}
@@ -131,7 +138,7 @@ export default function SignUpForm() {
             {/* Email */}
             <Input
               type="email"
-              placeholder="Email"
+              placeholder={t('email')}
               value={email}
               onChange={handleEmailChange}
               error={emailError}
@@ -142,7 +149,7 @@ export default function SignUpForm() {
             {/* Password */}
             <Input
               type="password"
-              placeholder="Password"
+              placeholder={t('password')}
               value={password}
               onChange={handlePasswordChange}
               error={passwordError}
@@ -153,7 +160,7 @@ export default function SignUpForm() {
             {/* Confirm Password */}
             <Input
               type="password"
-              placeholder="Confirm Password"
+              placeholder={t('confirmPassword')}
               value={confirmPassword}
               onChange={handleConfirmPasswordChange}
               error={confirmPasswordError}
@@ -175,20 +182,20 @@ export default function SignUpForm() {
                 variant="primary"
                 size="md"
                 isLoading={loading}
-                loadingText="Creating Account..."
+                loadingText={t('signingUp')}
                 className="w-full"
               >
-                Create Account
+                {t('signUp')}
               </Button>
 
               {/* Already have account */}
               <p className="text-body-sm text-neutral-400">
-                Already have an account?{' '}
+                {t('alreadyHaveAccount')}{' '}
                 <Link
-                  href="/signin"
+                  href={`/${locale}/signin`}
                   className="text-primary-500 hover:text-primary-400 font-medium transition-colors"
                 >
-                  Sign in
+                  {t('signIn')}
                 </Link>
               </p>
             </div>

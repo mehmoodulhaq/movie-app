@@ -1,15 +1,17 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import MovieCard from '@/app/(protectedRoutes)/movie/MovieCard';
-import Wave from '@/components/Wave';
+import MovieCard from '@/app/[locale]/(protectedRoutes)/movie/MovieCard';
 import LogoutButton from '@/components/LogoutButton';
-import CreateMovie from '@/app/(protectedRoutes)/movie/create/CreateMovieButton';
+import CreateMovie from '@/app/[locale]/(protectedRoutes)/movie/create/CreateMovieButton';
 import Spinner from '@/components/Spinner';
-import { useAppDispatch, useAppSelector } from '@/hooks'; // or @/hooks/index
+import { useAppDispatch, useAppSelector } from '@/hooks';
 import { fetchMovies } from '@/store/slices/movieSlice';
+import { useTranslations } from 'next-intl';
+import LocaleSwitcher from '@/components/LocaleSwitcher';
 
 export default function MyMoviesPage() {
+    const t = useTranslations('Movies');
     const dispatch = useAppDispatch();
     const { movies, loading } = useAppSelector((state) => state.movies);
 
@@ -60,7 +62,10 @@ export default function MyMoviesPage() {
             {/* Header */}
             <header className="relative z-10 px-6 py-20 sm:px-30 sm:py-30 flex items-center justify-between">
                 <CreateMovie />
-                <LogoutButton />
+                <div className="flex items-center gap-4">
+                    <LocaleSwitcher />
+                    <LogoutButton />
+                </div>
             </header>
 
             {/* Main content */}
@@ -103,7 +108,7 @@ export default function MyMoviesPage() {
                 disabled:opacity-40 disabled:cursor-not-allowed
               "
                         >
-                            Prev
+                            {t('prev')}
                         </button>
 
                         {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
@@ -111,11 +116,11 @@ export default function MyMoviesPage() {
                                 key={page}
                                 onClick={() => setCurrentPage(page)}
                                 className={`
-                  w-8 h-8 rounded flex items-center justify-center text-white font-bold
-                  ${currentPage === page
+                                  w-8 h-8 rounded flex items-center justify-center text-white font-bold
+                                  ${currentPage === page
                                         ? 'bg-primary-500'
                                         : 'bg-card-300 hover:bg-card-200'}
-                `}
+                                `}
                             >
                                 {page}
                             </button>
@@ -129,7 +134,7 @@ export default function MyMoviesPage() {
                 disabled:opacity-40 disabled:cursor-not-allowed
               "
                         >
-                            Next
+                            {t('next')}
                         </button>
                     </div>
                 )}

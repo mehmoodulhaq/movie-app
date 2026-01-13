@@ -1,4 +1,5 @@
-import CreateMovieForm from '@/app/(protectedRoutes)/movie/create/CreateMovieForm';
+import CreateMovieForm from '@/app/[locale]/(protectedRoutes)/movie/create/CreateMovieForm';
+import EmptyMovie from "@/app/[locale]/(protectedRoutes)/movie/EmptyMovie";
 
 export default function CreateMoviePage() {
     return (

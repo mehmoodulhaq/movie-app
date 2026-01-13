@@ -6,7 +6,7 @@
  * It imports the SignInForm Client Component
  */
 
-import SignUpForm from '@/app/(authRoutes)/signup/SignUpForm';
+import SignUpForm from '@/app/[locale]/(authRoutes)/signup/SignUpForm';
 import { Metadata } from 'next';
 
 export const metadata: Metadata = {

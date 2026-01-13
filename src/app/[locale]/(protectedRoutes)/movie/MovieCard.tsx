@@ -1,7 +1,7 @@
-
 'use client';
 
 import { useRouter } from 'next/navigation';
+import { useLocale } from 'next-intl';
 
 interface MovieCardProps {
     id: string;
@@ -17,9 +17,10 @@ export default function MovieCard({
     posterUrl,
 }: MovieCardProps) {
     const router = useRouter();
+    const locale = useLocale();
 
     const handleClick = () => {
-        router.push(`/movie/${id}/update`);
+        router.push(`/${locale}/movie/${id}/update`);
     };
 
     return (

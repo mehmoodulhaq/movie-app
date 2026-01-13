@@ -6,11 +6,15 @@ import { useAppSelector } from '@/hooks';
 import { useAuth } from '@/hooks/useAuth';
 import Input from '@/components/Input';
 import Button from '@/components/Button';
-import Wave from '@/components/Wave';
-import Link from 'next/link';           // ← Added this import
+import { useTranslations } from 'next-intl';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useLocale } from 'next-intl';
+import LocaleSwitcher from '@/components/LocaleSwitcher';
 
 export default function SignInForm() {
+  const t = useTranslations('Auth');
+  const locale = useLocale();
   const router = useRouter();
   const search = useSearchParams();
   const { signIn, loading, error } = (() => {
@@ -31,9 +35,9 @@ export default function SignInForm() {
     setEmail(value);
     setEmailError(
       !value
-        ? 'Email is required'
+        ? t('emailRequired')
         : !value.includes('@')
-          ? 'Please enter a valid email'
+          ? t('invalidEmail')
           : ''
     );
   };
@@ -43,9 +47,9 @@ export default function SignInForm() {
     setPassword(value);
     setPasswordError(
       !value
-        ? 'Password is required'
+        ? t('passwordRequired')
         : value.length < 8
-          ? 'Password must be at least 8 characters'
+          ? t('passwordMinLength')
           : ''
     );
   };
@@ -54,43 +58,44 @@ export default function SignInForm() {
     e.preventDefault();
 
     if (!email || !password || emailError || passwordError) {
-      if (!email) setEmailError('Email is required');
-      if (!password) setPasswordError('Password is required');
+      if (!email) setEmailError(t('emailRequired'));
+      if (!password) setPasswordError(t('passwordRequired'));
       return;
     }
 
     try {
       const result = await signIn(email, password, rememberMe) as any;
       if (result?.payload?.user) {
-        toast.success("Signed in successfully!");
+        toast.success(t('signInSuccess'));
         setEmail('');
         setPassword('');
-        const redirect = search?.get('redirect') || '/movie';
+        const redirect = search?.get('redirect') || `/${locale}/movie`;
         router.push(redirect);
       } else {
-        toast.error("Sign in failed. Please check your credentials.");
+        toast.error(t('signInFailed'));
       }
     } catch (err) {
       console.error('Sign in failed:', err);
-      toast.error("Something went wrong. Please try again.");
+      toast.error(t('somethingWentWrong'));
     }
   };
 
   return (
     <div className="fixed inset-0 w-screen h-screen bg-background-300 flex items-center justify-center overflow-hidden">
+      <div className="absolute top-4 right-4 z-50">
+        <LocaleSwitcher />
+      </div>
       <div className="w-full h-full flex flex-col items-center justify-center p-3 sm:p-0">
         <div className="max-w-[428px] w-full sm:max-w-[300px]">
           {/* Title */}
           <h1 className="text-h2 sm:text-h1 w-full max-w-[428px] font-semibold text-white text-center mb-10 ">
-            Sign in
+            {t('signIn')}
           </h1>
-
-
 
           <form onSubmit={handleSubmit} className="space-y-6 flex flex-col justify-center items-center w-full max-w-[428px] sm:w-[300px]">
             <Input
               type="email"
-              placeholder="Email"
+              placeholder={t('email')}
               value={email}
               onChange={handleEmailChange}
               error={emailError}
@@ -100,7 +105,7 @@ export default function SignInForm() {
 
             <Input
               type="password"
-              placeholder="Password"
+              placeholder={t('password')}
               value={password}
               onChange={handlePasswordChange}
               error={passwordError}
@@ -130,7 +135,7 @@ export default function SignInForm() {
                   )}
                 </div>
                 <label className="text-body-sm text-white cursor-pointer select-none">
-                  Remember me
+                  {t('rememberMe')}
                 </label>
               </div>
 
@@ -141,20 +146,20 @@ export default function SignInForm() {
                 variant="primary"
                 size="md"
                 isLoading={loading}
-                loadingText="Signing in..."
+                loadingText={t('signingIn')}
                 className="w-full"
               >
-                Login
+                {t('login')}
               </Button>
 
               {/* "Don't have an account?" link */}
               <p className="text-body-sm text-neutral-400 mt-2">
-                Don't have an account?{' '}
+                {t('dontHaveAccount')}{' '}
                 <Link
-                  href="/signup"
+                  href={`/${locale}/signup`}
                   className="text-primary-500 hover:text-primary-400 font-medium transition-colors"
                 >
-                  Sign up
+                  {t('signUp')}
                 </Link>
               </p>
             </div>
