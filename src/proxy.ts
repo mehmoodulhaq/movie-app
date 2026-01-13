@@ -15,7 +15,14 @@ function hasToken(request: NextRequest): boolean {
     return !!request.cookies.get('token')?.value || !!request.cookies.get('refreshToken')?.value;
 }
 
-export default async function middleware(request: NextRequest) {
+/**
+ * Core proxy function handles authentication and localization routing.
+ * Acts as the entry point for all incoming requests.
+ * 
+ * @param {NextRequest} request - The incoming request
+ * @returns {Promise<NextResponse>} The response with potential redirects or localized content
+ */
+export default async function proxy(request: NextRequest) {
     const { pathname, origin } = request.nextUrl;
 
     // 1. Check if the path is an asset or internal Next.js path
