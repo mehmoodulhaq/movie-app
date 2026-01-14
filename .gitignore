@@ -33,6 +33,7 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.production.template
 
 # local env files
 .env*.local
@@ -49,8 +50,8 @@ next-env.d.ts
 /.vscode/
 
 # deploy scripts
-revert.sh
-setup.sh
+scripts/revert.sh
+scripts/setup.sh
 
 
 

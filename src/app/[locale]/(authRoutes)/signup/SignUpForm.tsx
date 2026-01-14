@@ -100,7 +100,7 @@ export default function SignUpForm() {
         toast.success(t('accountCreated'));
         router.push(`/${locale}/movie`);
       } else {
-        toast.error(result.error || t('signUpFailed'));
+        toast.error(result.payload || t('signUpFailed'));
       }
     } catch (err: any) {
       console.error('Sign up failed:', err);

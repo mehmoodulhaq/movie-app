@@ -8,9 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "db:migrate:run": "npx ts-node -r dotenv/config --project tsconfig.tsnode.json ./node_modules/typeorm/cli.js migration:run -d src/lib/db.ts",
-    "db:migrate:generate": "npx ts-node -r dotenv/config --project tsconfig.tsnode.json ./node_modules/typeorm/cli.js migration:generate -n",
-    "db:seed": "npx ts-node -r dotenv/config --project tsconfig.tsnode.json src/seeds/seed.ts",
-    "db:setup": "npm run db:migrate:run && npm run db:seed"
+    "db:migrate:generate": "npx ts-node -r dotenv/config --project tsconfig.tsnode.json ./node_modules/typeorm/cli.js migration:generate -d src/lib/db.ts -n",
+    "db:migrate:status": "npx ts-node -r dotenv/config --project tsconfig.tsnode.json ./node_modules/typeorm/cli.js migration:show -d src/lib/db.ts",
+    "db:seed": "npx ts-node -r dotenv/config --project tsconfig.tsnode.json src/seeds/seed.ts"
   },
   "dependencies": {
     "@reduxjs/toolkit": "^2.11.2",

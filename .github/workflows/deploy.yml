@@ -1,6 +1,13 @@
-# File 1: .github/workflows/deploy.yml
+# ==============================================================================
+# GitHub Actions Workflow: Deploy to EC2 (Blue-Green Strategy)
+# ==============================================================================
+# This workflow automates the build, packaging, and deployment of the Next.js app.
+# It uses a Blue-Green strategy to ensure zero downtime.
+# ==============================================================================
+
 name: Deploy to EC2 (Blue-Green)
 
+# Trigger this workflow on every push to the 'main' branch or manually via the Actions UI.
 on:
   push:
     branches:
@@ -12,83 +19,126 @@ jobs:
     runs-on: ubuntu-latest
     
     steps:
+      # --- STEP 1: Preparation ---
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v4 # Downloads your repository code into the runner.
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v4 # Installs Node.js on the runner.
         with:
           node-version: '20'
-          cache: 'npm'
+          cache: 'npm' # Caches npm dependencies to speed up future runs.
 
       - name: Install dependencies
         run: npm install --legacy-peer-deps
 
+      # --- STEP 2: Database Migrations ---
+      - name: Run Database Migrations
+        env:
+          NODE_ENV: production # Ensures SSL is used for Neon
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_PORT: ${{ secrets.DB_PORT }}
+          DB_NAME: ${{ secrets.DB_NAME }}
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+        run: npm run db:migrate:run
+
+      # --- STEP 3: Build the Application ---
       - name: Build Next.js app
         env:
           NODE_ENV: production
           NEXT_PUBLIC_API_URL: ${{ secrets.PROD_NEXT_PUBLIC_API_URL }}
+        # Build the app in standalone mode. We increase memory limit to prevent build crashes.
         run: NODE_OPTIONS="--max-old-space-size=2048" npm run build
 
+      # --- STEP 3: Create Deployment Package ---
       - name: Create deployment package
         run: |
           mkdir -p deploy
-          # 1. Copy standalone output (includes server.js and node_modules)
+          # 1. Copy the standalone build output (contains the server and necessary node_modules)
           cp -r .next/standalone/. deploy/
-          # 2. Manually copy static assets and public folder
+          # 2. Manually copy static files which Next.js doesn't include in standalone by default
           cp -r .next/static deploy/.next/static
           cp -r public deploy/ 2>/dev/null || true
-          # 3. Copy the deployment script to ROOT of package
-          cp deploy.sh deploy/
           
-          # Create the tarball from the deploy directory
+          # 3. Include the deployment shell script so the server can run it
+          cp scripts/deploy.sh deploy/
+          
+          # Create a compressed tarball of the 'deploy' folder to send to the server
           tar -czf deploy.tar.gz -C deploy .
           
+      # --- STEP 4: Deploy to EC2 ---
       - name: Deploy to EC2 (Blue-Green)
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
           EC2_USERNAME: ${{ secrets.EC2_USERNAME }}
           EC2_SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
           EC2_APP_PATH: ${{ secrets.EC2_APP_PATH }}
+          # COLLECT SECRETS: Prepare a temporary environment file content from GitHub Secrets.
+          # This content will be written to a file on the server.
+          PROD_ENV_CONTENT: |
+            NODE_ENV=production
+            PORT=3000
+            DB_HOST=${{ secrets.DB_HOST }}
+            DB_PORT=${{ secrets.DB_PORT }}
+            DB_NAME=${{ secrets.DB_NAME }}
+            DB_USER=${{ secrets.DB_USER }}
+            DB_PASSWORD=${{ secrets.DB_PASSWORD }}
+            JWT_ACCESS_SECRET=${{ secrets.JWT_ACCESS_SECRET }}
+            JWT_REFRESH_SECRET=${{ secrets.JWT_REFRESH_SECRET }}
+            CLOUDINARY_CLOUD_NAME=${{ secrets.CLOUDINARY_CLOUD_NAME }}
+            CLOUDINARY_API_KEY=${{ secrets.CLOUDINARY_API_KEY }}
+            CLOUDINARY_API_SECRET=${{ secrets.CLOUDINARY_API_SECRET }}
+            NEXT_PUBLIC_API_URL=${{ secrets.PROD_NEXT_PUBLIC_API_URL }}
+            NEXT_PUBLIC_APP_URL=${{ secrets.PROD_NEXT_PUBLIC_APP_URL }}
         run: |
           mkdir -p ~/.ssh
           echo "$EC2_SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -H $EC2_HOST >> ~/.ssh/known_hosts
           
-          scp -i ~/.ssh/deploy_key deploy.tar.gz $EC2_USERNAME@$EC2_HOST:/tmp/
+          # 1. Generate the actual .env file locally on the runner
+          echo "$PROD_ENV_CONTENT" > deploy.env
           
+          # 2. Transfer both the app bundle (tar.gz) and the environment file (deploy.env) to /tmp
+          scp -i ~/.ssh/deploy_key deploy.tar.gz deploy.env $EC2_USERNAME@$EC2_HOST:/tmp/
+          
+          # 3. Connect to the EC2 instance and execute the deployment script
           ssh -i ~/.ssh/deploy_key $EC2_USERNAME@$EC2_HOST << 'ENDSSH'
             set -e
             APP_PATH="${{ secrets.EC2_APP_PATH }}"
             
-            # Extract to a temp dir
+            # Extract only the deploy.sh from the new package to ensure we use the updated logic
             mkdir -p /tmp/deploy_temp
-            tar -xzf /tmp/deploy.tar.gz -C /tmp/deploy_temp
-            
-            # Ensure deploy.sh is moved to APP_PATH root and is executable
-            cp /tmp/deploy_temp/deploy.sh $APP_PATH/deploy.sh
-            chmod +x $APP_PATH/deploy.sh
+            tar -xzf /tmp/deploy.tar.gz -C /tmp/deploy_temp ./deploy.sh
+            mkdir -p $APP_PATH/scripts
+            cp /tmp/deploy_temp/deploy.sh $APP_PATH/scripts/deploy.sh
+            chmod +x $APP_PATH/scripts/deploy.sh
+            # Ensure the logs directory exists on the server
+            mkdir -p $APP_PATH/logs
             rm -rf /tmp/deploy_temp
             
             echo "========================================="
-            echo "Starting Optimized Standalone Deployment"
+            echo "Starting Automated Blue-Green Deployment"
             echo "========================================="
-            # Run from APP_PATH root
-            bash $APP_PATH/deploy.sh
+            # Run the deployment logic on the server
+            bash $APP_PATH/scripts/deploy.sh
           ENDSSH
           
+      # --- STEP 5: Post-Deployment Verification ---
       - name: Verify deployment
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
         run: |
           sleep 5
+          # Simple ping to the health API to verify the server is responding externally
           if curl -f "http://$EC2_HOST/api/health" > /dev/null 2>&1; then
             echo "✓ Health check passed"
           else
             echo "⚠ Health check failed (but deployment may still be initializing)"
           fi
           
+      # --- STEP 6: Notifications ---
       - name: Notify success
         if: success()
         run: echo "✓ Deployment completed successfully!"

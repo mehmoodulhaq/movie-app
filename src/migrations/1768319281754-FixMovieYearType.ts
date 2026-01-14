@@ -1,4 +1,4 @@
-import { MigrationInterface, QueryRunner } from "typeorm";
+import type { MigrationInterface, QueryRunner } from "typeorm";
 
 export class FixMovieYearType1768319281754 implements MigrationInterface {
     name = 'FixMovieYearType1768319281754'
