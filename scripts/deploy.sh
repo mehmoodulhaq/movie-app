@@ -109,8 +109,19 @@ mkdir -p "$LOGS_DIR"
     # before this script is called, ensuring the DB is ready for the new version.
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] Starting app on port $TARGET_PORT..."
     cd "$TARGET_DIR"
+    
+    # Export all variables from .env so PM2 and the Node process can see them.
+    # We use 'set -a' to mark all variables for export to the environment.
+    if [ -f .env ]; then
+        set -a
+        source .env
+        set +a
+    fi
+
+    # Pass the TARGET_PORT explicitly to override any default.
+    # We use --update-env to ensure the new environment variables are applied.
     PORT=$TARGET_PORT pm2 start node --name "nextjs-$INACTIVE_NAME" --cwd "$TARGET_DIR" \
-        -- server.js >> "$LOG_FILE" 2>&1
+        --update-env -- server.js >> "$LOG_FILE" 2>&1
     
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] Waiting for app to stabilize (10s)..."
     sleep 10
