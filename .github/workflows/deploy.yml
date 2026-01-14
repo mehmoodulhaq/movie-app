@@ -56,10 +56,8 @@ jobs:
           cp -r .next/static deploy/.next/static
           cp -r public deploy/ 2>/dev/null || true
           
-          # 3. Include the deployment shell script and Prisma schema
+          # 3. Include the deployment shell script
           cp scripts/deploy.sh deploy/
-          mkdir -p deploy/prisma
-          cp prisma/schema.prisma deploy/prisma/
           
           # Create a compressed tarball of the 'deploy' folder to send to the server
           tar -czf deploy.tar.gz -C deploy .
