@@ -57,3 +57,4 @@ scripts/setup.sh
 
 deploy/
 deploy.tar.gz
+/generated/prisma

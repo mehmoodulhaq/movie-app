@@ -1,15 +1,14 @@
-import { AppDataSource, initializeDatabase } from '@/lib/db';
+import prisma from '@/lib/prisma';
 
 export async function GET() {
     try {
-        await initializeDatabase();
-
-        // Simple query to verify DB responsiveness
-        await AppDataSource.query('SELECT 1');
+        // Simple query to verify Prisma/DB responsiveness
+        await prisma.$queryRaw`SELECT 1`;
 
         return Response.json({
             status: 'healthy',
             database: 'connected',
+            client: 'prisma',
             port: process.env.PORT || 'default',
             timestamp: new Date().toISOString(),
             environment: process.env.NODE_ENV

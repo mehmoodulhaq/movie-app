@@ -2,16 +2,9 @@
 
 import { cookies } from 'next/headers';
 import jwt from 'jsonwebtoken';
-import { initializeDatabase, AppDataSource } from '@/lib/db';
-import { Movie } from '@/entities/Movie';
+import prisma from '@/lib/prisma';
 
 const ACCESS_SECRET = process.env.JWT_ACCESS_SECRET || process.env.JWT_SECRET || 'access-secret';
-
-// Initialize Repositories (lazy loaded)
-const movieRepo = async () => {
-    await initializeDatabase();
-    return AppDataSource.getRepository(Movie);
-};
 
 export async function fetchMoviesAction() {
     try {
@@ -20,9 +13,6 @@ export async function fetchMoviesAction() {
             return { success: false, message: 'Not authenticated', movies: [] };
         }
 
-        // Verify token to get userId
-        // Note: In a real app, we might want to share this verification logic or trust the middleware context if available.
-        // For now, simple verification is safe.
         let userId: string;
         try {
             const decoded = jwt.verify(token, ACCESS_SECRET) as { id: string };
@@ -31,10 +21,9 @@ export async function fetchMoviesAction() {
             return { success: false, message: 'Invalid token', movies: [] };
         }
 
-        const movies = await movieRepo();
-        const rawMovies = await movies.find({
+        const rawMovies = await prisma.movie.findMany({
             where: { userId },
-            order: { createdAt: 'DESC' } // Newest first
+            orderBy: { createdAt: 'desc' }
         });
 
         const userMovies = rawMovies.map(movie => ({
@@ -76,9 +65,8 @@ export async function fetchMovieByIdAction(id: string) {
             return { success: false, message: error || 'Not authenticated', movie: null };
         }
 
-        const movies = await movieRepo();
-        const movie = await movies.findOne({
-            where: { id, userId }, // Ensure user owns this movie
+        const movie = await prisma.movie.findFirst({
+            where: { id, userId },
         });
 
         if (!movie) {
@@ -129,15 +117,14 @@ export async function createMovieAction(formData: FormData) {
         const uploadResult = await uploadImageToCloudinary(buffer, posterFile.name);
 
         // Create movie in database
-        const movies = await movieRepo();
-        const movie = movies.create({
-            title,
-            publishingYear: new Date(publishingYear),
-            poster: uploadResult.secure_url,
-            userId,
+        const savedMovie = await prisma.movie.create({
+            data: {
+                title,
+                publishingYear: new Date(publishingYear),
+                poster: uploadResult.secure_url,
+                userId,
+            },
         });
-
-        const savedMovie = await movies.save(movie);
 
         return {
             success: true,
@@ -175,18 +162,15 @@ export async function updateMovieAction(id: string, formData: FormData) {
             return { success: false, message: 'Invalid date format' };
         }
 
-        const movies = await movieRepo();
-        const movie = await movies.findOne({
-            where: { id, userId }, // Ensure user owns this movie
+        const movie = await prisma.movie.findFirst({
+            where: { id, userId },
         });
 
         if (!movie) {
             return { success: false, message: 'Movie not found or unauthorized' };
         }
 
-        // Update basic fields
-        movie.title = title;
-        movie.publishingYear = new Date(publishingYear);
+        let posterUrl = movie.poster;
 
         // If new poster provided, upload and replace
         if (posterFile && posterFile.size > 0) {
@@ -205,10 +189,17 @@ export async function updateMovieAction(id: string, formData: FormData) {
             // Upload new image
             const buffer = Buffer.from(await posterFile.arrayBuffer());
             const uploadResult = await uploadImageToCloudinary(buffer, posterFile.name);
-            movie.poster = uploadResult.secure_url;
+            posterUrl = uploadResult.secure_url;
         }
 
-        const updatedMovie = await movies.save(movie);
+        const updatedMovie = await prisma.movie.update({
+            where: { id },
+            data: {
+                title,
+                publishingYear: new Date(publishingYear),
+                poster: posterUrl,
+            },
+        });
 
         return {
             success: true,
@@ -233,9 +224,8 @@ export async function deleteMovieAction(id: string) {
             return { success: false, message: error || 'Not authenticated' };
         }
 
-        const movies = await movieRepo();
-        const movie = await movies.findOne({
-            where: { id, userId }, // Ensure user owns this movie
+        const movie = await prisma.movie.findFirst({
+            where: { id, userId },
         });
 
         if (!movie) {
@@ -254,7 +244,9 @@ export async function deleteMovieAction(id: string) {
         }
 
         // Delete movie from database
-        await movies.remove(movie);
+        await prisma.movie.delete({
+            where: { id },
+        });
 
         return {
             success: true,

@@ -35,13 +35,8 @@ jobs:
       # --- STEP 2: Database Migrations ---
       - name: Run Database Migrations
         env:
-          NODE_ENV: production # Ensures SSL is used for Neon
-          DB_HOST: ${{ secrets.DB_HOST }}
-          DB_PORT: ${{ secrets.DB_PORT }}
-          DB_NAME: ${{ secrets.DB_NAME }}
-          DB_USER: ${{ secrets.DB_USER }}
-          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
-        run: npm run db:migrate:run
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npx prisma migrate deploy
 
       # --- STEP 3: Build the Application ---
       - name: Build Next.js app
@@ -61,8 +56,10 @@ jobs:
           cp -r .next/static deploy/.next/static
           cp -r public deploy/ 2>/dev/null || true
           
-          # 3. Include the deployment shell script so the server can run it
+          # 3. Include the deployment shell script and Prisma schema
           cp scripts/deploy.sh deploy/
+          mkdir -p deploy/prisma
+          cp prisma/schema.prisma deploy/prisma/
           
           # Create a compressed tarball of the 'deploy' folder to send to the server
           tar -czf deploy.tar.gz -C deploy .
@@ -77,12 +74,7 @@ jobs:
           # COLLECT SECRETS: Prepare a temporary environment file content from GitHub Secrets.
           # This content will be written to a file on the server.
           PROD_ENV_CONTENT: |
-            NODE_ENV=production
-            DB_HOST=${{ secrets.DB_HOST }}
-            DB_PORT=${{ secrets.DB_PORT }}
-            DB_NAME=${{ secrets.DB_NAME }}
-            DB_USER=${{ secrets.DB_USER }}
-            DB_PASSWORD=${{ secrets.DB_PASSWORD }}
+            DATABASE_URL=${{ secrets.DATABASE_URL }}
             JWT_ACCESS_SECRET=${{ secrets.JWT_ACCESS_SECRET }}
             JWT_REFRESH_SECRET=${{ secrets.JWT_REFRESH_SECRET }}
             CLOUDINARY_CLOUD_NAME=${{ secrets.CLOUDINARY_CLOUD_NAME }}

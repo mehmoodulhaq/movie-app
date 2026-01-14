@@ -3,9 +3,7 @@
 import { cookies } from 'next/headers';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
-import { initializeDatabase, AppDataSource } from '@/lib/db';
-import { User } from '@/entities/User';
-import { RefreshToken } from '@/entities/RefreshToken';
+import prisma from '@/lib/prisma';
 import {
   generateAccessToken,
   generateRefreshToken,
@@ -38,20 +36,6 @@ export interface AuthResponse {
 }
 
 /* ------------------------------------------------------------------ */
-/* Helpers                                                            */
-/* ------------------------------------------------------------------ */
-
-async function userRepo() {
-  await initializeDatabase();
-  return AppDataSource.getRepository(User);
-}
-
-async function refreshTokenRepo() {
-  await initializeDatabase();
-  return AppDataSource.getRepository(RefreshToken);
-}
-
-/* ------------------------------------------------------------------ */
 /* Actions                                                            */
 /* ------------------------------------------------------------------ */
 
@@ -72,22 +56,20 @@ export async function signUpAction(
       return { success: false, message: 'Password too short', error: 'Weak password' };
     }
 
-    const users = await userRepo();
-
-    const existing = await users.findOne({ where: { email } });
+    const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) {
       return { success: false, message: 'Email already exists', error: 'Duplicate email' };
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    const user = users.create({
-      email,
-      name,
-      password: hashedPassword,
+    const savedUser = await prisma.user.create({
+      data: {
+        email,
+        name,
+        password: hashedPassword,
+      },
     });
-
-    const savedUser = await users.save(user);
 
     // Tokens
     const accessToken = generateAccessToken({
@@ -98,19 +80,18 @@ export async function signUpAction(
     const refreshRaw = generateRefreshToken();
     const refreshHash = hashToken(refreshRaw);
 
-    const refreshTokens = await refreshTokenRepo();
     const expiresAt = new Date(
       Date.now() + REFRESH_EXPIRES_DAYS * 24 * 60 * 60 * 1000
     );
 
-    await refreshTokens.save(
-      refreshTokens.create({
+    await prisma.refreshToken.create({
+      data: {
         userId: savedUser.id,
         tokenHash: refreshHash,
         expiresAt,
         revoked: false,
-      })
-    );
+      },
+    });
 
     await setAuthCookies(accessToken, refreshRaw);
 
@@ -136,11 +117,10 @@ export async function signUpAction(
 export async function signInAction(
   email: string,
   password: string,
-  rememberMe: boolean = true // Default true for backward compatibility or safety
+  rememberMe: boolean = true
 ): Promise<AuthResponse> {
   try {
-    const users = await userRepo();
-    const user = await users.findOne({ where: { email } });
+    const user = await prisma.user.findUnique({ where: { email } });
 
     if (!user || !(await bcrypt.compare(password, user.password))) {
       return { success: false, message: 'Invalid credentials', error: 'Auth failed' };
@@ -154,19 +134,18 @@ export async function signInAction(
     const refreshRaw = generateRefreshToken();
     const refreshHash = hashToken(refreshRaw);
 
-    const refreshTokens = await refreshTokenRepo();
     const expiresAt = new Date(
       Date.now() + REFRESH_EXPIRES_DAYS * 24 * 60 * 60 * 1000
     );
 
-    await refreshTokens.save(
-      refreshTokens.create({
+    await prisma.refreshToken.create({
+      data: {
         userId: user.id,
         tokenHash: refreshHash,
         expiresAt,
         revoked: false,
-      })
-    );
+      },
+    });
 
     await setAuthCookies(accessToken, refreshRaw, rememberMe);
 
@@ -194,12 +173,11 @@ export async function refreshAction(): Promise<AuthResponse> {
       return { success: false, message: 'No refresh token', error: 'Unauthorized' };
     }
 
-    const refreshTokens = await refreshTokenRepo();
     const tokenHash = hashToken(presented);
 
-    const existing = await refreshTokens.findOne({
+    const existing = await prisma.refreshToken.findUnique({
       where: { tokenHash },
-      relations: ['user'],
+      include: { user: true },
     });
 
     if (!existing || existing.revoked || existing.expiresAt < new Date()) {
@@ -214,18 +192,22 @@ export async function refreshAction(): Promise<AuthResponse> {
       Date.now() + REFRESH_EXPIRES_DAYS * 24 * 60 * 60 * 1000
     );
 
-    const replacement = await refreshTokens.save(
-      refreshTokens.create({
-        userId: existing.user.id,
+    const replacement = await prisma.refreshToken.create({
+      data: {
+        userId: existing.userId,
         tokenHash: newHash,
         expiresAt,
         revoked: false,
-      })
-    );
+      },
+    });
 
-    existing.revoked = true;
-    existing.replacedId = replacement.id;
-    await refreshTokens.save(existing);
+    await prisma.refreshToken.update({
+      where: { id: existing.id },
+      data: {
+        revoked: true,
+        replacedByTokenId: replacement.id,
+      },
+    });
 
     const accessToken = generateAccessToken({
       id: existing.user.id,
@@ -259,15 +241,17 @@ export async function listSessionsAction(): Promise<{ success: boolean; sessions
     const user = await getCurrentUserAction();
     if (!user) return { success: false, message: 'Unauthorized', error: 'Not authenticated' };
 
-    const refreshTokens = await refreshTokenRepo();
-    const rows = await refreshTokens.find({ where: { userId: user.id }, order: { createdAt: 'DESC' } });
+    const rows = await prisma.refreshToken.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: 'desc' },
+    });
 
     const sessions = rows.map((r) => ({
       id: r.id,
       createdAt: r.createdAt,
       expiresAt: r.expiresAt,
       revoked: r.revoked,
-      replacedByTokenId: r.replacedId ?? null,
+      replacedByTokenId: r.replacedByTokenId ?? null,
     }));
 
     return { success: true, sessions };
@@ -285,14 +269,18 @@ export async function revokeSessionAction(tokenId: string): Promise<{ success: b
     const user = await getCurrentUserAction();
     if (!user) return { success: false, message: 'Unauthorized', error: 'Not authenticated' };
 
-    const refreshTokens = await refreshTokenRepo();
-    const token = await refreshTokens.findOne({ where: { id: tokenId } });
+    const token = await prisma.refreshToken.findUnique({
+      where: { id: tokenId },
+    });
+
     if (!token || token.userId !== user.id) {
       return { success: false, message: 'Not found', error: 'Token not found' };
     }
 
-    token.revoked = true;
-    await refreshTokens.save(token);
+    await prisma.refreshToken.update({
+      where: { id: tokenId },
+      data: { revoked: true },
+    });
 
     return { success: true, message: 'Session revoked' };
   } catch (err) {
@@ -310,26 +298,21 @@ export async function logOutAction(): Promise<AuthResponse> {
     const presented = (await cookieStore).get('refreshToken')?.value;
 
     if (presented) {
-      const refreshTokens = await refreshTokenRepo();
       const tokenHash = hashToken(presented);
 
-      const token = await refreshTokens.findOne({ where: { tokenHash } });
-      if (token) {
-        token.revoked = true;
-        await refreshTokens.save(token);
-      }
+      await prisma.refreshToken.updateMany({
+        where: { tokenHash },
+        data: { revoked: true },
+      });
     }
 
+    const token = (await cookies()).get('token')?.value;
     await clearAuthCookies();
 
     // Blacklist access token
-    if (presented) {
-      // We only have refreshToken here? No, we need access token too.
-      const token = (await cookies()).get('token')?.value;
-      if (token) {
-        const { addToBlacklist } = await import('@/lib/auth/blacklist');
-        addToBlacklist(token);
-      }
+    if (token) {
+      const { addToBlacklist } = await import('@/lib/auth/blacklist');
+      addToBlacklist(token);
     }
 
     return { success: true, message: 'Logged out', user: null, token: null };
@@ -346,22 +329,19 @@ export async function getCurrentUserAction() {
   try {
     const token = (await cookies()).get('token')?.value;
 
-    // 1. If we have a token, try to verify it
     if (token) {
       const { isBlacklisted } = await import('@/lib/auth/blacklist');
       if (isBlacklisted(token)) return null;
 
       try {
         const decoded = jwt.verify(token, ACCESS_SECRET) as { id: string };
-        const users = await userRepo();
-        const user = await users.findOne({ where: { id: decoded.id } });
+        const user = await prisma.user.findUnique({ where: { id: decoded.id } });
         if (user) return { id: user.id, email: user.email, name: user.name };
       } catch (e) {
         // Token invalid/expired, fall through to refresh
       }
     }
 
-    // 2. No token or token expired/invalid -> Try Refresh
     const refreshRes = await refreshAction();
     if (refreshRes.success && refreshRes.user) {
       return refreshRes.user;

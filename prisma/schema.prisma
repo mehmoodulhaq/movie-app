@@ -1,0 +1,52 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id            String         @id @default(uuid()) @db.Uuid
+  name          String
+  email         String         @unique
+  password      String
+  movies        Movie[]
+  refreshTokens RefreshToken[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@map("users")
+}
+
+model Movie {
+  id             String   @id @default(uuid()) @db.Uuid
+  title          String
+  publishingYear DateTime @db.Timestamptz
+  poster         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId         String   @db.Uuid
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@map("movies")
+}
+
+model RefreshToken {
+  id                String         @id @default(uuid()) @db.Uuid
+  tokenHash         String         @unique
+  expiresAt         DateTime       @db.Timestamptz
+  revoked           Boolean        @default(false)
+  userId            String         @db.Uuid
+  user              User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  replacedByTokenId String?        @db.Uuid
+  replacedByToken   RefreshToken?  @relation("TokenRotation", fields: [replacedByTokenId], references: [id], onDelete: SetNull)
+  replacedBy        RefreshToken[] @relation("TokenRotation")
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  @@map("refresh_tokens")
+}

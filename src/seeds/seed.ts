@@ -1,8 +1,4 @@
-
-import 'reflect-metadata';
-import { AppDataSource, initializeDatabase } from '../lib/db'; // Adjust path if needed
-import { Movie } from '../entities/Movie';
-import { User } from '../entities/User';
+import prisma from '../lib/prisma';
 
 const moviesData = [
   {
@@ -61,11 +57,6 @@ const moviesData = [
     poster: "https://m.media-amazon.com/images/M/MV5BNWIwODRlZTUtY2U3ZS00Yzg1LWJhNzYtMmZiYmEyNmU1NjMzXkEyXkFqcGdeQXVyMTQxNzMzNDI@._V1_SX300.jpg"
   },
   {
-    title: "Inception",
-    publishingYear: 2010,
-    poster: "https://m.media-amazon.com/images/M/MV5BMjAxMzY3NjcxNF5BMl5BanBnXkFtZTcwNTI5OTM0Mw@@._V1_SX300.jpg"
-  },
-  {
     title: "The Lord of the Rings: The Fellowship of the Ring",
     publishingYear: 2001,
     poster: "https://m.media-amazon.com/images/M/MV5BN2EyZjM3NzUtNWUzMi00MTgxLWI0NTYtMzI5NzA3ZmNlNTtnXkEyXkFqcGdeQXVyNjU0OTQ0OTY@._V1_SX300.jpg"
@@ -108,14 +99,10 @@ const moviesData = [
 ];
 
 async function seed() {
-  await initializeDatabase();
-  console.log("Database initialized.");
-
-  const userRepo = AppDataSource.getRepository(User);
-  const movieRepo = AppDataSource.getRepository(Movie);
+  console.log("Starting seed...");
 
   // Find first user
-  const user = await userRepo.findOne({ where: {} });
+  const user = await prisma.user.findFirst();
 
   if (!user) {
     console.error("No user found. Please sign up first.");
@@ -125,13 +112,14 @@ async function seed() {
   console.log(`Seeding movies for user: ${user.name} (${user.email})`);
 
   for (const movieData of moviesData) {
-    const movie = new Movie();
-    movie.title = movieData.title;
-    movie.publishingYear = new Date(`${movieData.publishingYear}-01-01T00:00:00Z`);
-    movie.poster = movieData.poster;
-    movie.user = user;
-
-    await movieRepo.save(movie);
+    await prisma.movie.create({
+      data: {
+        title: movieData.title,
+        publishingYear: new Date(`${movieData.publishingYear}-01-01T00:00:00Z`),
+        poster: movieData.poster,
+        userId: user.id,
+      },
+    });
   }
 
   console.log("✅ Seeding complete!");
