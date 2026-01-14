@@ -31,7 +31,7 @@ export const AppDataSource = new DataSource({
   // and in prod CLI if src is present.
   migrations: [path.join(__dirname, '..', 'migrations', '*.{js,ts}')],
 
-  ssl,
+  ssl: true,
 
   extra: {
     max: 10,                        // Suitable for Neon hobby tiers
