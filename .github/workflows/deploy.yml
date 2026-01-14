@@ -78,6 +78,7 @@ jobs:
           # This content will be written to a file on the server.
           PROD_ENV_CONTENT: |
             NODE_ENV=production
+            PORT=3000
             DB_HOST=${{ secrets.DB_HOST }}
             DB_PORT=${{ secrets.DB_PORT }}
             DB_NAME=${{ secrets.DB_NAME }}
