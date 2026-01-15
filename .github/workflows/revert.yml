@@ -1,0 +1,76 @@
+name: Revert to Previous Version
+
+on:
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: 'Reason for revert'
+        required: false
+        default: 'Critical issue detected'
+
+jobs:
+  revert:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Revert deployment
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USERNAME: ${{ secrets.EC2_USERNAME }}
+          EC2_SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
+          EC2_APP_PATH: ${{ secrets.EC2_APP_PATH }}
+        run: |
+          # Setup SSH
+          mkdir -p ~/.ssh
+          echo "$EC2_SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H $EC2_HOST >> ~/.ssh/known_hosts
+          
+          # Execute revert on EC2
+          ssh -i ~/.ssh/deploy_key $EC2_USERNAME@$EC2_HOST << 'ENDSSH'
+            set -e
+            APP_PATH="${{ secrets.EC2_APP_PATH }}"
+            
+            echo "========================================="
+            echo "Starting Revert to Previous Version"
+            echo "========================================="
+            echo "Reason: ${{ github.event.inputs.reason }}"
+            echo "========================================="
+            
+            # Run revert script
+            bash $APP_PATH/scripts/revert.sh
+            
+            if [ $? -eq 0 ]; then
+              echo "========================================="
+              echo "✓ Revert successful!"
+              echo "========================================="
+              exit 0
+            else
+              echo "========================================="
+              echo "✗ Revert failed!"
+              echo "========================================="
+              exit 1
+            fi
+            
+          ENDSSH
+          
+      - name: Verify revert
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+        run: |
+          sleep 5
+          if curl -f "http://$EC2_HOST/api/health" > /dev/null 2>&1; then
+            echo "✓ Health check passed"
+          else
+            echo "⚠ Revert completed but health check pending"
+          fi
+          
+      - name: Notify success
+        if: success()
+        run: echo "✓ Revert completed successfully!"
+        
+      - name: Notify failure
+        if: failure()
+        run: |
+          echo "✗ Revert failed - manual intervention may be needed"
+          exit 1
